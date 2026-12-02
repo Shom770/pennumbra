@@ -27,12 +27,29 @@ interface ApiForecast {
 
 const UPENN = { latitude: 39.95388, longitude: -75.19304 };
 
-export default function ForecastExperience() {
-  const [mode, setMode] = useState<Mode>("sunset");
-  const [forecasts, setForecasts] = useState<Partial<Record<Mode, ApiForecast>>>({});
+function firstUpcomingMode(sunrise: ApiForecast, sunset: ApiForecast): Mode {
+  return new Date(sunrise.sunriseAt).getTime() < new Date(sunset.sunsetAt).getTime()
+    ? "sunrise"
+    : "sunset";
+}
+
+export default function ForecastExperience({
+  initialForecasts,
+}: {
+  initialForecasts?: Record<Mode, ApiForecast>;
+}) {
+  const [mode, setMode] = useState<Mode>(() =>
+    initialForecasts
+      ? firstUpcomingMode(initialForecasts.sunrise, initialForecasts.sunset)
+      : "sunset",
+  );
+  const [forecasts, setForecasts] = useState<Partial<Record<Mode, ApiForecast>>>(
+    initialForecasts ?? {},
+  );
   const hasUserSelectedMode = useRef(false);
 
   useEffect(() => {
+    if (initialForecasts) return;
     const controller = new AbortController();
     const load = (requestedMode: Mode) => {
       const params = new URLSearchParams({
@@ -49,9 +66,7 @@ export default function ForecastExperience() {
       .then(([sunrise, sunset]) => {
         setForecasts({ sunrise, sunset });
         if (!hasUserSelectedMode.current) {
-          setMode(new Date(sunrise.sunriseAt).getTime() < new Date(sunset.sunsetAt).getTime()
-            ? "sunrise"
-            : "sunset");
+          setMode(firstUpcomingMode(sunrise, sunset));
         }
       })
       .catch((error: unknown) => {
@@ -60,7 +75,7 @@ export default function ForecastExperience() {
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [initialForecasts]);
 
   const activeForecast = forecasts[mode] ?? null;
   const solarForecast = activeForecast ?? forecasts.sunrise ?? forecasts.sunset;
@@ -92,7 +107,7 @@ export default function ForecastExperience() {
     };
   }, [activeForecast]);
 
-  const score = activeForecast?.combinedScore ?? (mode === "sunset" ? 78 : 58);
+  const score = activeForecast?.combinedScore;
   const selectMode = (nextMode: Mode) => {
     hasUserSelectedMode.current = true;
     setMode(nextMode);

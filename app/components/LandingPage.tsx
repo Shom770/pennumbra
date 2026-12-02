@@ -187,7 +187,7 @@ export function PennumbraSky({ mode = 'sunset' }: { mode?: Mode }) {
   );
 }
 
-export default function LandingPage({ score: scoreProp = 78, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, onBehindRating, onFindSpot }: LandingPageProps) {
+export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, onBehindRating, onFindSpot }: LandingPageProps) {
   const [localMode, setLocalMode] = useState<Mode>(defaultMode);
   const mode = controlledMode ?? localMode;
   const setMode = (nextMode: Mode) => {
@@ -218,10 +218,11 @@ export default function LandingPage({ score: scoreProp = 78, defaultMode = 'suns
   const goldenEnd = sunriseAt ? formatTime(new Date(new Date(sunriseAt).getTime() + 33 * 60_000).toISOString()) : undefined;
   const ring2Val = mode === 'sunset' ? goldenStart ?? d.ring2Val : sunrise ?? d.ring2Val;
   const ring3Val = mode === 'sunset' ? sunset ?? d.ring3Val : goldenEnd ?? d.ring3Val;
-  const score = Math.max(1, Math.min(100, Math.round(scoreProp ?? d.score)));
-  const tier = TIERS[Math.min(4, Math.max(0, Math.ceil(score / 20) - 1))];
-  const sky = SKY[tier];
-  const tint = TINT[tier];
+  const loading = scoreProp === undefined;
+  const score = loading ? 0 : Math.max(1, Math.min(100, Math.round(scoreProp)));
+  const tier = loading ? undefined : TIERS[Math.min(4, Math.max(0, Math.ceil(score / 20) - 1))];
+  const sky = SKY[tier ?? 'MEH'];
+  const tint = TINT[tier ?? 'MEH'];
   const ringGrad = `radial-gradient(circle, rgba(${tint},.38) 0%, rgba(${tint},.16) 55%, rgba(${tint},0) 75%)`;
   const pill = (active: boolean): React.CSSProperties => ({
     border: 'none', cursor: 'pointer', borderRadius: 999, padding: '7px 16px',
@@ -293,14 +294,14 @@ export default function LandingPage({ score: scoreProp = 78, defaultMode = 'suns
       {/* hero lockup */}
       <div className="pn-hero-main" style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 24px 12vh' }}>
         <div className="pn-hero-kicker" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,242,226,.9)', textShadow: '0 1px 14px rgba(40,15,60,.5)', position: 'relative', zIndex: 1 }}>{kicker}</div>
-        <div style={{ fontFamily: "var(--font-syne), sans-serif", fontWeight: 700, fontSize: 'clamp(60px, 9vw, 110px)', lineHeight: 1.05, letterSpacing: '-0.03em', textTransform: 'uppercase', color: '#fff6e8', textShadow: '0 6px 44px rgba(90,25,70,.55)', margin: '-6px 0 0' }}>{tier}</div>
+        <div style={{ fontFamily: "var(--font-syne), sans-serif", fontWeight: 700, fontSize: 'clamp(60px, 9vw, 110px)', lineHeight: 1.05, letterSpacing: '-0.03em', textTransform: 'uppercase', color: '#fff6e8', textShadow: '0 6px 44px rgba(90,25,70,.55)', margin: '-6px 0 0' }}>{tier ?? '…'}</div>
         <div className="pn-hero-rings" style={{ display: 'flex', gap: 22, marginTop: 30, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
           {/* score ring */}
-          <div style={{ position: 'relative', width: 118, height: 118 }}>
+          <div style={{ position: 'relative', width: 118, height: 118, animation: loading ? 'pn-twinkle 1.6s ease-in-out infinite' : undefined }}>
             <div style={{ position: 'absolute', inset: 7, borderRadius: '50%', background: ringGrad, backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }} />
             <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: `conic-gradient(#ffd166 ${score}%, rgba(255,242,226,.18) 0)`, WebkitMask: 'radial-gradient(circle, transparent 57%, #000 59%)', mask: 'radial-gradient(circle, transparent 57%, #000 59%)' }} />
             <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ fontFamily: "var(--font-figtree), sans-serif", fontWeight: 700, fontSize: 28, color: '#fff6e8', lineHeight: 1 }}>{score}</div>
+              <div style={{ fontFamily: "var(--font-figtree), sans-serif", fontWeight: 700, fontSize: 28, color: '#fff6e8', lineHeight: 1 }}>{loading ? '–' : score}</div>
               <div style={{ fontFamily: "var(--font-figtree), sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: '1.3px', color: 'rgba(255,242,226,.65)', marginTop: 3 }}>/ 100</div>
             </div>
           </div>
