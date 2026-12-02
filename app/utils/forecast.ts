@@ -1,8 +1,7 @@
 import "server-only";
 
 export type ForecastMode = "sunset" | "sunrise";
-export type ForecastModel = "ncep_hrrr_conus" | "ncep_nam_conus";
-
+export type ForecastModel = "ncep_hrrr_conus" | "ncep_rrfs_conus";
 type NumberSeries = Array<number | null>;
 
 interface WeatherApiResponse {
@@ -115,7 +114,7 @@ function meanAtEvent(series: NumberSeries, times: number[], center: number, name
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function nextEvent(response: WeatherApiResponse, mode: ForecastMode): number {
+function nextEvent(response: Pick<WeatherApiResponse, "daily">, mode: ForecastMode): number {
   const now = Date.now() / 1000;
   const events = response.daily[mode].filter(
     (value): value is number => typeof value === "number" && value > now,
@@ -168,7 +167,6 @@ function weatherUrl(
     models: model,
     run: runParameter(run),
     hourly: "cloud_cover_high,cloud_cover_low,relative_humidity_2m",
-    daily: "sunrise,sunset",
     forecast_days: "3",
     timeformat: "unixtime",
     timezone: "UTC",
@@ -177,12 +175,12 @@ function weatherUrl(
 }
 
 async function fetchCommonModelRun(latitude: number, longitude: number) {
-  const models: ForecastModel[] = ["ncep_hrrr_conus", "ncep_nam_conus"];
+  const models: ForecastModel[] = ["ncep_hrrr_conus", "ncep_rrfs_conus"];
   const initialRun = latestLikelyAvailableCommonRun();
   let lastError: unknown;
 
   // Publication occasionally trails the usual delay, so walk backward through
-  // common NAM cycles rather than mixing a fresh HRRR run with an older NAM run.
+  // common RRFS cycles rather than mixing a fresh HRRR run with an older RRFS run.
   for (let offset = 0; offset < 4; offset++) {
     const run = new Date(initialRun.getTime() - offset * 6 * 60 * 60 * 1000);
     try {
@@ -196,6 +194,19 @@ async function fetchCommonModelRun(latitude: number, longitude: number) {
     }
   }
   throw lastError instanceof Error ? lastError : new Error("No common HRRR/NAM run was available.");
+}
+
+function sunUrl(latitude: number, longitude: number): URL {
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+    daily: "sunrise,sunset",
+    forecast_days: "3",
+    timeformat: "unixtime",
+    timezone: "UTC",
+  }).toString();
+  return url;
 }
 
 function airQualityUrl(latitude: number, longitude: number): URL {
@@ -224,13 +235,14 @@ export async function getLatestForecastMetrics({
     throw new RangeError("Latitude or longitude is outside its valid range.");
   }
 
-  const [{ models, responses: weatherResponses, run }, air] = await Promise.all([
+  const [{ models, responses: weatherResponses, run }, air, sun] = await Promise.all([
     fetchCommonModelRun(latitude, longitude),
     fetchJson<AirQualityApiResponse>(airQualityUrl(latitude, longitude)),
+    fetchJson<Pick<WeatherApiResponse, "daily">>(sunUrl(latitude, longitude)),
   ]);
   const [hrrr, nam] = weatherResponses;
-  const sunriseAt = nextEvent(hrrr, "sunrise");
-  const sunsetAt = nextEvent(hrrr, "sunset");
+  const sunriseAt = nextEvent(sun, "sunrise");
+  const sunsetAt = nextEvent(sun, "sunset");
   const eventAt = mode === "sunrise" ? sunriseAt : sunsetAt;
   const validAt = nearestCommonTime(hrrr.hourly.time, nam.hourly.time, eventAt);
   const airIndex = nearestIndex(air.hourly.time, validAt);

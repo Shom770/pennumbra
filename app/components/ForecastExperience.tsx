@@ -7,7 +7,7 @@ import LandingPage from "./LandingPage";
 type Mode = "sunset" | "sunrise";
 
 interface ApiModelMetrics {
-  model: "ncep_hrrr_conus" | "ncep_nam_conus";
+  model: "ncep_hrrr_conus" | "ncep_rrfs_conus";
   highCloudCover: number;
   lowCloudCover: number;
   relativeHumidity: number;
@@ -67,10 +67,10 @@ export default function ForecastExperience() {
   const live = useMemo(() => {
     if (!activeForecast || activeForecast.models.length < 2) return null;
     const hrrr = activeForecast.models.find((item) => item.model === "ncep_hrrr_conus");
-    const nam = activeForecast.models.find((item) => item.model === "ncep_nam_conus");
-    if (!hrrr || !nam) return null;
+    const rrfs = activeForecast.models.find((item) => item.model === "ncep_rrfs_conus");
+    if (!hrrr || !rrfs) return null;
     const mean = (key: "highCloudCover" | "lowCloudCover" | "relativeHumidity" | "aerosolOpticalDepth") =>
-      (hrrr[key] + nam[key]) / 2;
+      (hrrr[key] + rrfs[key]) / 2;
     return {
       observations: {
         highCloudCover: mean("highCloudCover"),
@@ -82,13 +82,13 @@ export default function ForecastExperience() {
           lowCloudCover: hrrr.lowCloudCover,
           relativeHumidity: hrrr.relativeHumidity,
         },
-        nam: {
-          highCloudCover: nam.highCloudCover,
-          lowCloudCover: nam.lowCloudCover,
-          relativeHumidity: nam.relativeHumidity,
+        rrfs: {
+          highCloudCover: rrfs.highCloudCover,
+          lowCloudCover: rrfs.lowCloudCover,
+          relativeHumidity: rrfs.relativeHumidity,
         },
       },
-      modelScores: { hrrr: hrrr.score, nam: nam.score },
+      modelScores: { hrrr: hrrr.score, rrfs: rrfs.score },
     };
   }, [activeForecast]);
 
