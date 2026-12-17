@@ -8,7 +8,7 @@
 import React, { useState } from 'react';
 import Logo from './Logo';
 import Skyline from './Skyline';
-import type { SkylineScenes } from '../utils/skyline/types';
+import type { SkylineScene } from '../utils/skyline/types';
 
 type Mode = 'sunset' | 'sunrise';
 type Tier = 'BUST' | 'DUD' | 'MEH' | 'GREAT' | 'BANGER';
@@ -28,7 +28,7 @@ interface LandingPageProps {
   /** The forecast could not be loaded */
   failed?: boolean;
   placePicker?: React.ReactNode;
-  skylines?: SkylineScenes;
+  skyline?: SkylineScene;
   /** Replaces the vantage-point link text where the spots aren't local */
   spotsLabel?: string;
   onBehindRating?: (e: React.MouseEvent) => void;
@@ -85,11 +85,6 @@ const CLOUDS: Cloud[] = [
   ['60%', 48, 12, 118, -30, [[450, 140, 300, 30, 'rgba(240,185,140,.2)', 2]]],
 ];
 
-function CitySkyline({ scenes, mode }: { scenes?: SkylineScenes; mode: Mode }) {
-  const scene = scenes?.[mode] ?? scenes?.sunset ?? scenes?.sunrise;
-  return scene ? <Skyline scene={scene} /> : null;
-}
-
 const DATA: Record<Mode, ModeData> = {
   sunset: {
     kicker: "tonight's sunset", score: 78,
@@ -128,7 +123,7 @@ function RingBadge({ val, label, ringColor, id, grad }: RingBadgeProps) {
   );
 }
 
-export function PennumbraSky({ mode = 'sunset', skylines }: { mode?: Mode; skylines?: SkylineScenes }) {
+export function PennumbraSky({ mode = 'sunset', skyline }: { mode?: Mode; skyline?: SkylineScene }) {
   return (
     <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#140d2e', pointerEvents: 'none' }}>
       <style>{KEYFRAMES}</style>
@@ -148,12 +143,12 @@ export function PennumbraSky({ mode = 'sunset', skylines }: { mode?: Mode; skyli
           {ellipses.map(([cx, cy, rx, ry, fill, f], j) => <ellipse key={j} cx={cx} cy={cy} rx={rx} ry={ry} fill={fill} filter={`url(#vp-wisp${f})`} />)}
         </svg>
       ))}
-      <CitySkyline scenes={skylines} mode={mode} />
+      {skyline && <Skyline scene={skyline} />}
     </div>
   );
 }
 
-export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, timeZone = 'America/New_York', noEvent = false, failed = false, placePicker, skylines, spotsLabel, onBehindRating, onFindSpot }: LandingPageProps) {
+export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, timeZone = 'America/New_York', noEvent = false, failed = false, placePicker, skyline, spotsLabel, onBehindRating, onFindSpot }: LandingPageProps) {
   const [localMode, setLocalMode] = useState<Mode>(defaultMode);
   const mode = controlledMode ?? localMode;
   const setMode = (nextMode: Mode) => {
@@ -242,7 +237,7 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
       {/* overcast gloom (tier-driven) */}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #1c1830 0%, #2c2740 45%, #4c4456 75%, #6f6168 100%)', opacity: sky.g, transition: 'opacity 1.6s ease' }} />
       {/* responsive skyline */}
-      <CitySkyline scenes={skylines} mode={mode} />
+      {skyline && <Skyline scene={skyline} />}
 
       {/* nav */}
       <div className="pn-hero-nav" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '26px 40px', gap: 16, flexWrap: 'wrap' }}>

@@ -40,7 +40,9 @@ To try the camera rubric on your own photos, run `npm run score-sky -- photo.jpg
 If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/forecast.ts`.
 
 ## Skyline
-The background shows real OpenStreetMap buildings, looking toward the sunrise or sunset. Penn's views are prepared in `app/utils/skyline/penn.json`, with landmarks like FMC Tower shaped by hand. Other places are drawn on first visit and cached for 30 days (`app/utils/skyline/area.ts`).
+The background shows real OpenStreetMap buildings from whichever spot and direction looks most recognizable, and is the same for sunrise and sunset.
+- Penn (`app/utils/skyline/penn.json`) and 14 big cities (`cities.json`) are drawn ahead of time. To add a city or a landmark, edit `landmarks.ts` and run `npm run bake-skylines`.
+- Everywhere else is drawn on the first visit and cached for 30 days (`area.ts`). Small towns are drawn up to 2.2 times taller than life, with pitched roofs added to houses, because the map has no roof shapes.
 
 ## Running locally
 1. Clone the repository

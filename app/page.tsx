@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import ForecastExperience from "./components/ForecastExperience";
 import { getLatestForecastMetrics } from "./utils/forecast";
-import { isPenn, placeFromQuery, type Place } from "./utils/place";
-import { getSkylines } from "./utils/skyline";
+import { resolvePlace } from "./utils/nearestCity";
+import { isPenn, type Place } from "./utils/place";
+import { getSkyline } from "./utils/skyline";
 
 export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
-  const place = placeFromQuery(await searchParams);
+  const place = await resolvePlace(await searchParams);
   return isPenn(place) ? {} : { title: `${place.name} — Pennumbra` };
 }
 
@@ -25,19 +26,15 @@ async function loadInitialForecasts({ latitude, longitude }: Place) {
 // Reading the URL makes this render per request; the forecast fetches underneath
 // are still cached for 15 minutes.
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const place = placeFromQuery(await searchParams);
-  const initialForecasts = await loadInitialForecasts(place);
-  const skylines = await getSkylines(place, {
-    sunset: initialForecasts?.sunset.sunsetAt,
-    sunrise: initialForecasts?.sunrise.sunriseAt,
-  });
+  const place = await resolvePlace(await searchParams);
+  const [initialForecasts, skyline] = await Promise.all([loadInitialForecasts(place), getSkyline(place)]);
   return (
     <ForecastExperience
       // Forecasts are held in state, so a new place needs a fresh instance.
       key={`${place.latitude},${place.longitude}`}
       place={place}
       initialForecasts={initialForecasts}
-      skylines={skylines}
+      skyline={skyline}
     />
   );
 }

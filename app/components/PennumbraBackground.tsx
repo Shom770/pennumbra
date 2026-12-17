@@ -1,5 +1,5 @@
 import { PENN } from "../utils/place";
-import { getSkylines } from "../utils/skyline";
+import { getSkyline } from "../utils/skyline";
 import { PennumbraSky } from "./LandingPage";
 
 interface PennumbraBackgroundProps {
@@ -10,5 +10,5 @@ interface PennumbraBackgroundProps {
 export default async function PennumbraBackground({
   mode = "sunset",
 }: PennumbraBackgroundProps) {
-  return <PennumbraSky mode={mode} skylines={await getSkylines(PENN, {})} />;
+  return <PennumbraSky mode={mode} skyline={await getSkyline(PENN)} />;
 }

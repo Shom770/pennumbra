@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node --env-file=.env scripts/seed-spots.mjs",
+    "bake-skylines": "node --no-warnings scripts/bake-skylines.mjs",
     "score-sky": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/score-sky.mjs"
   },
   "dependencies": {

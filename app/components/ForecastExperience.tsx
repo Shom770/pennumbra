@@ -5,7 +5,7 @@ import Breakdown from "./Breakdown";
 import LandingPage from "./LandingPage";
 import PlacePicker from "./PlacePicker";
 import { isPenn, type Place } from "../utils/place";
-import type { SkylineScenes } from "../utils/skyline/types";
+import type { SkylineScene } from "../utils/skyline/types";
 
 type Mode = "sunset" | "sunrise";
 
@@ -48,11 +48,11 @@ function firstUpcomingMode(sunrise: ApiForecast, sunset: ApiForecast): Mode {
 export default function ForecastExperience({
   place,
   initialForecasts,
-  skylines,
+  skyline,
 }: {
   place: Place;
   initialForecasts?: Record<Mode, ApiForecast>;
-  skylines?: SkylineScenes;
+  skyline?: SkylineScene;
 }) {
   const [mode, setMode] = useState<Mode>(() =>
     initialForecasts
@@ -168,7 +168,7 @@ export default function ForecastExperience({
         noEvent={noEvent}
         failed={failed}
         placePicker={<PlacePicker place={place} />}
-        skylines={skylines}
+        skyline={skyline}
         spotsLabel={isPenn(place) ? undefined : "philly spots"}
       />
       <section aria-label="Sunset and sunrise forecast details">

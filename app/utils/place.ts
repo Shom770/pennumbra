@@ -3,6 +3,8 @@ export interface Place {
   latitude: number;
   longitude: number;
   name: string;
+  /** The name is only coordinates, because the link had none. */
+  unnamed?: boolean;
 }
 
 export const PENN: Place = { latitude: 39.95, longitude: -75.19, name: "Penn campus" };
@@ -40,8 +42,8 @@ export function placeFromQuery(query: Query): Place {
   const latitude = roundCoordinate(Number(text("lat")));
   const longitude = roundCoordinate(Number(text("lon")));
   if (!isValidCoordinates(latitude, longitude)) return PENN;
-  const name = text("name").slice(0, MAX_NAME_LENGTH) || coordinateLabel(latitude, longitude);
-  return { latitude, longitude, name };
+  const name = text("name").slice(0, MAX_NAME_LENGTH);
+  return name ? { latitude, longitude, name } : { latitude, longitude, name: coordinateLabel(latitude, longitude), unnamed: true };
 }
 
 /** Leave `name` out for a device location: a shared link shouldn't say "your location". */
