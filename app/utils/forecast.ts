@@ -109,6 +109,7 @@ const GLOBAL_PAIR: ModelPair = {
 /** The model's grid does not include the requested coordinates. */
 class OutsideCoverageError extends Error {}
 
+const CACHE_SECONDS = 900;
 const SINGLE_RUNS_API = "https://single-runs-api.open-meteo.com/v1/forecast";
 const AIR_QUALITY_API =
   "https://air-quality-api.open-meteo.com/v1/air-quality";
@@ -200,9 +201,13 @@ function scoreMetrics(
 }
 
 async function fetchJson<T>(url: URL): Promise<T> {
+  // Headers are part of the cache key, so each 15-minute window gets its own entry.
+  // `revalidate` alone would serve an expired entry once more, however old, and for
+  // a rarely viewed place that could be days-old sun times with no event left in them.
+  const cacheWindow = Math.floor(Date.now() / (CACHE_SECONDS * 1000));
   const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    next: { revalidate: 900 },
+    headers: { Accept: "application/json", "X-Cache-Window": String(cacheWindow) },
+    next: { revalidate: CACHE_SECONDS },
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { reason?: string } | null;

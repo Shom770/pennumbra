@@ -33,7 +33,6 @@ preview, type and size validation, replace/remove). The submission gets added to
 
 - An hourly job (`vercel.json`, Vercel Schedules) saves the forecast for Penn and seven other cities (`app/utils/cities.ts`) to the `predictions` collection, once per model run.
 - After each sunrise or sunset, the same job saves the real weather to `observations`: the nearest airport report, plus GOES-19 satellite cloud layers for US cities.
-- Local visitors are asked how it looked (dull / nice / wow / couldn't see it) and only then shown the predicted score. Answers go to `ratings`, one per browser per event.
 
 If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/forecast.ts`.
 
@@ -49,7 +48,6 @@ If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/fo
 | --- | --- | --- |
 | `/api/forecast?lat=&lon=&mode=` | GET | Scored forecast for a location. `mode` is `sunset` or `sunrise`; coordinates default to Penn's campus. Uses HRRR + RRFS where they have coverage and GFS + ECMWF everywhere else. `status` is `no-event` when the sun won't rise/set there soon. Cached for 15 min |
 | `/api/places?q=` | GET | City search for the location picker, via Open-Meteo geocoding |
-| `/api/ratings` | GET, POST | The recent sunrise or sunset to ask about near `lat`/`lon`, and saving a rating for it |
 | `/api/spots` | POST | Accepts the submission form as `multipart/form-data`. Validates every field & writes the photo to GridFS and the document to the spots collection |
 | `/api/spots/[id]/picture` | GET | Streams a spot's photo out of GridFS with a long immutable cache header |
 
@@ -58,7 +56,7 @@ If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/fo
 - Submissions are written with `status: "published"`, so they go live immediately. The read
   query in `app/utils/submissions.ts` still filters on that field, so setting new submissions
   back to `"pending"` in `saveSpotSubmission` is all it takes to reinstate a review gate. In the future, I'll add an admin page where submissions can be approved beforehand.
-- Forecast responses are cached for 15 minutes; the underlying models update hourly.
+- Forecast responses are cached for 15 minutes, and an open page refreshes itself on the same schedule. The weather models publish a new shared run every 6 hours.
 - The vantage list renders per request (`dynamic = "force-dynamic"`) so a new submission shows
   up without a rebuild.
 

@@ -23,16 +23,3 @@ export const TRACKED_CITIES: TrackedCity[] = [
   { key: "tokyo", name: "Tokyo", latitude: 35.69, longitude: 139.69, station: "RJTT", goes: false },
   { key: "beijing", name: "Beijing", latitude: 39.91, longitude: 116.4, station: "ZBAA", goes: false },
 ];
-
-const SAME_SKY_KM = 25;
-
-/** The tracked city close enough to share a sky with these coordinates, if any. */
-export function trackedCityNear(latitude: number, longitude: number): TrackedCity | null {
-  const kmPerDegree = 111;
-  const distance = (city: TrackedCity) =>
-    Math.hypot(
-      (city.latitude - latitude) * kmPerDegree,
-      (city.longitude - longitude) * kmPerDegree * Math.cos((latitude * Math.PI) / 180),
-    );
-  return TRACKED_CITIES.find((city) => distance(city) <= SAME_SKY_KM) ?? null;
-}

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Breakdown from "./Breakdown";
 import LandingPage from "./LandingPage";
 import PlacePicker from "./PlacePicker";
-import RatingPrompt from "./RatingPrompt";
 import { isPenn, type Place } from "../utils/place";
 
 type Mode = "sunset" | "sunrise";
@@ -34,6 +33,9 @@ type ApiForecast = {
     }
 );
 
+/** Matches the server cache: asking more often would return the same forecast. */
+const REFRESH_MS = 15 * 60_000;
+
 function firstUpcomingMode(sunrise: ApiForecast, sunset: ApiForecast): Mode {
   if (!sunrise.sunriseAt) return "sunset";
   if (!sunset.sunsetAt) return "sunrise";
@@ -62,8 +64,9 @@ export default function ForecastExperience({
   const { latitude, longitude } = place;
 
   useEffect(() => {
-    if (initialForecasts) return;
     const controller = new AbortController();
+    let hasForecast = Boolean(initialForecasts);
+    let lastAttempt = hasForecast ? Date.now() : 0;
     const load = (requestedMode: Mode) => {
       const params = new URLSearchParams({
         lat: String(latitude),
@@ -75,20 +78,34 @@ export default function ForecastExperience({
         return response.json() as Promise<ApiForecast>;
       });
     };
-    Promise.all([load("sunrise"), load("sunset")])
-      .then(([sunrise, sunset]) => {
-        setForecasts({ sunrise, sunset });
-        if (!hasUserSelectedMode.current) {
-          setMode(firstUpcomingMode(sunrise, sunset));
-        }
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
+    const refreshIfDue = () => {
+      // Hidden tabs wait, then catch up as soon as someone looks at them again.
+      if (document.hidden || Date.now() - lastAttempt < REFRESH_MS) return;
+      lastAttempt = Date.now();
+      Promise.all([load("sunrise"), load("sunset")])
+        .then(([sunrise, sunset]) => {
+          hasForecast = true;
+          setFailed(false);
+          setForecasts({ sunrise, sunset });
+          if (!hasUserSelectedMode.current) {
+            setMode(firstUpcomingMode(sunrise, sunset));
+          }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
           console.error(error);
-          setFailed(true);
-        }
-      });
-    return () => controller.abort();
+          // A failed refresh keeps the forecast already on screen.
+          if (!hasForecast) setFailed(true);
+        });
+    };
+    refreshIfDue();
+    const timer = setInterval(refreshIfDue, 60_000);
+    document.addEventListener("visibilitychange", refreshIfDue);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfDue);
+    };
   }, [initialForecasts, latitude, longitude]);
 
   const activeForecast = forecasts[mode] ?? null;
@@ -159,7 +176,7 @@ export default function ForecastExperience({
         ) : !scored ? (
           <p id="forecast" role="status" className="mx-auto max-w-xl px-6 py-16 text-center text-[#d9c9f2]">
             {failed
-              ? `The forecast for ${place.name} didn't load. Refresh to try again.`
+              ? `The forecast for ${place.name} didn't load. We'll keep trying.`
               : "loading live data…"}
           </p>
         ) : (
@@ -173,7 +190,6 @@ export default function ForecastExperience({
           />
         )}
       </section>
-      <RatingPrompt place={place} />
     </main>
   );
 }
