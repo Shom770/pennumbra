@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Breakdown from "./Breakdown";
 import LandingPage from "./LandingPage";
 import PlacePicker from "./PlacePicker";
+import RatingPrompt from "./RatingPrompt";
 import { isPenn, type Place } from "../utils/place";
 
 type Mode = "sunset" | "sunrise";
@@ -172,6 +173,7 @@ export default function ForecastExperience({
           />
         )}
       </section>
+      <RatingPrompt place={place} />
     </main>
   );
 }

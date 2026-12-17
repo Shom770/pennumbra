@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Ships WebAssembly that must load from node_modules rather than a bundle.
+  serverExternalPackages: ["h5wasm"],
 };
 
 export default nextConfig;

@@ -7,6 +7,11 @@ export type ForecastModel =
   | "ncep_rrfs_conus"
   | "gfs_global"
   | "ecmwf_ifs025";
+/**
+ * Saved with every prediction. Bump it whenever scoreMetrics, its inputs or the
+ * way the two models are combined changes, so old and new scores never get mixed.
+ */
+export const FORMULA_VERSION = "1";
 export type ModelRole = "alpha" | "beta";
 type NumberSeries = Array<number | null>;
 

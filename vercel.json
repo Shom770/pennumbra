@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/jobs/snapshot/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "snapshot-forecasts": {
+      "schedule": "0 * * * *",
+      "function": "api/jobs/snapshot"
+    }
+  }
+}

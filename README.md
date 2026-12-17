@@ -29,6 +29,14 @@ rating. The final score maps to a tier (BUST / DUD / MEH / GREAT / BANGER), just
 **Submissions.** Anyone can add a spot through a form with a drag-and-drop photo upload (live
 preview, type and size validation, replace/remove). The submission gets added to the MongoDB database, and processed into the vantage points document. 
 
+**Checking the forecast.** Nothing here changes the formula; it collects what's needed to judge it.
+
+- An hourly job (`vercel.json`, Vercel Schedules) saves the forecast for Penn and seven other cities (`app/utils/cities.ts`) to the `predictions` collection, once per model run.
+- After each sunrise or sunset, the same job saves the real weather to `observations`: the nearest airport report, plus GOES-19 satellite cloud layers for US cities.
+- Local visitors are asked how it looked (dull / nice / wow / couldn't see it) and only then shown the predicted score. Answers go to `ratings`, one per browser per event.
+
+If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/forecast.ts`.
+
 ## Running locally
 1. Clone the repository
 2. Run `npm install` to download all the dependencies.
@@ -41,6 +49,7 @@ preview, type and size validation, replace/remove). The submission gets added to
 | --- | --- | --- |
 | `/api/forecast?lat=&lon=&mode=` | GET | Scored forecast for a location. `mode` is `sunset` or `sunrise`; coordinates default to Penn's campus. Uses HRRR + RRFS where they have coverage and GFS + ECMWF everywhere else. `status` is `no-event` when the sun won't rise/set there soon. Cached for 15 min |
 | `/api/places?q=` | GET | City search for the location picker, via Open-Meteo geocoding |
+| `/api/ratings` | GET, POST | The recent sunrise or sunset to ask about near `lat`/`lon`, and saving a rating for it |
 | `/api/spots` | POST | Accepts the submission form as `multipart/form-data`. Validates every field & writes the photo to GridFS and the document to the spots collection |
 | `/api/spots/[id]/picture` | GET | Streams a spot's photo out of GridFS with a long immutable cache header |
 
