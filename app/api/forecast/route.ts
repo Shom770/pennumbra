@@ -3,6 +3,7 @@ import {
   getLatestForecastMetrics,
   type ForecastMode,
 } from "../../utils/forecast";
+import { PENN } from "../../utils/place";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,8 @@ function coordinate(value: string | null, fallback: number): number {
 
 export async function GET(request: NextRequest) {
   try {
-    const latitude = coordinate(request.nextUrl.searchParams.get("lat"), 39.95388);
-    const longitude = coordinate(request.nextUrl.searchParams.get("lon"), -75.19304);
+    const latitude = coordinate(request.nextUrl.searchParams.get("lat"), PENN.latitude);
+    const longitude = coordinate(request.nextUrl.searchParams.get("lon"), PENN.longitude);
     const requestedMode = request.nextUrl.searchParams.get("mode") ?? "sunset";
     if (requestedMode !== "sunset" && requestedMode !== "sunrise") {
       return NextResponse.json(

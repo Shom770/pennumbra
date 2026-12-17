@@ -32,15 +32,15 @@ interface BreakdownProps {
     lowCloudCover: number;
     aerosolOpticalDepth: number;
     relativeHumidity: number;
-    hrrr: { highCloudCover: number; lowCloudCover: number; relativeHumidity: number };
-    rrfs: { highCloudCover: number; lowCloudCover: number; relativeHumidity: number };
+    alpha: { highCloudCover: number; lowCloudCover: number; relativeHumidity: number };
+    beta: { highCloudCover: number; lowCloudCover: number; relativeHumidity: number };
   };
-  modelScores?: { hrrr: number; rrfs: number };
+  modelScores?: { alpha: number; beta: number };
 }
 
 const MODES: Record<
   Mode,
-  { factors: FactorDef[]; hrrr: number; rrfs: number; score: number; verdict: string }
+  { factors: FactorDef[]; alpha: number; beta: number; score: number; verdict: string }
 > = {
   sunset: {
     factors: [
@@ -49,7 +49,7 @@ const MODES: Record<
       { sym: "κ", sub: "", name: "air clarity", kind: "aod", v: 0.09, spread: 0.01, weight: 20, color: "#c9b8ef" },
       { sym: "H", sub: "", name: "humidity", kind: "pct", v: 0.54, spread: 0.025, weight: 20, color: "#ff8f73" },
     ],
-    hrrr: 84, rrfs: 89, score: 87, verdict: "confidence high",
+    alpha: 84, beta: 89, score: 87, verdict: "confidence high",
   },
   sunrise: {
     factors: [
@@ -58,7 +58,7 @@ const MODES: Record<
       { sym: "κ", sub: "", name: "air clarity", kind: "aod", v: 0.12, spread: 0.01, weight: 20, color: "#c9b8ef" },
       { sym: "H", sub: "", name: "humidity", kind: "pct", v: 0.88, spread: 0.02, weight: 20, color: "#ff8f73" },
     ],
-    hrrr: 61, rrfs: 55, score: 59, verdict: "confidence medium",
+    alpha: 61, beta: 55, score: 59, verdict: "confidence medium",
   },
 };
 
@@ -112,7 +112,7 @@ function computeFactors(mode: Mode, score: number, observations?: BreakdownProps
         value: f.kind === "aod" ? `AOD ${fmtAod(raw)}` : `${Math.round(raw * 100)}%`,
         models: i === 2
           ? "shared atmospheric forecast"
-          : `alpha ${Math.round(i === 0 ? observations.hrrr.highCloudCover : i === 1 ? observations.hrrr.lowCloudCover : observations.hrrr.relativeHumidity)}% · beta ${Math.round(i === 0 ? observations.rrfs.highCloudCover : i === 1 ? observations.rrfs.lowCloudCover : observations.rrfs.relativeHumidity)}%`,
+          : `alpha ${Math.round(i === 0 ? observations.alpha.highCloudCover : i === 1 ? observations.alpha.lowCloudCover : observations.alpha.relativeHumidity)}% · beta ${Math.round(i === 0 ? observations.beta.highCloudCover : i === 1 ? observations.beta.lowCloudCover : observations.beta.relativeHumidity)}%`,
         pct: Math.round(100 * terms[i]),
         contrib,
         why: WHYS[i],
@@ -230,9 +230,9 @@ export const Breakdown: React.FC<BreakdownProps> = ({ mode = "sunset", score, up
   const effScore = Math.max(1, Math.min(100, Math.round(score ?? d.score)));
   const factors = computeFactors(mode, effScore, observations);
   const mRatio = effScore / d.score;
-  const hrrr = modelScores?.hrrr ?? Math.max(1, Math.min(100, Math.round(d.hrrr * mRatio)));
-  const rrfs = modelScores?.rrfs ?? Math.max(1, Math.min(100, Math.round(d.rrfs * mRatio)));
-  const spread = Math.abs(hrrr - rrfs);
+  const alpha = modelScores?.alpha ?? Math.max(1, Math.min(100, Math.round(d.alpha * mRatio)));
+  const beta = modelScores?.beta ?? Math.max(1, Math.min(100, Math.round(d.beta * mRatio)));
+  const spread = Math.abs(alpha - beta);
   const confidence = spread <= 5 ? "high" : spread <= 12 ? "medium" : "low";
   const runLabel = modelRunAt
     ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC", timeZoneName: "short" }).format(new Date(modelRunAt)).toLowerCase()
@@ -368,11 +368,11 @@ export const Breakdown: React.FC<BreakdownProps> = ({ mode = "sunset", score, up
           </div>
           <div className="pn-breakdown-models" style={{ paddingTop: 16, display: "flex", alignItems: "baseline", justifyContent: "flex-start", gap: "clamp(16px, 3vw, 40px)", flexWrap: "wrap", fontFamily: SERIF, fontSize: 19, color: "#d9c9f2", position: "relative" }}>
             <div data-tip style={{ position: "relative", cursor: "help", whiteSpace: "nowrap" }}>
-              <It>S</It><sub style={{ fontSize: ".6em", fontFamily: MATH, fontStyle: "italic" }}>alpha</sub> = <span style={{ color: "#ffd166" }}>{hrrr}</span>
+              <It>S</It><sub style={{ fontSize: ".6em", fontFamily: MATH, fontStyle: "italic" }}>alpha</sub> = <span style={{ color: "#ffd166" }}>{alpha}</span>
               <Tip style={{ bottom: 30, width: "auto", whiteSpace: "nowrap", borderRadius: 8, padding: "7px 11px", fontSize: 13 }}>alpha model forecast</Tip>
             </div>
             <div data-tip style={{ position: "relative", cursor: "help", whiteSpace: "nowrap" }}>
-              <It>S</It><sub style={{ fontSize: ".6em", fontFamily: MATH, fontStyle: "italic" }}>beta</sub> = <span style={{ color: "#ffb88c" }}>{rrfs}</span>
+              <It>S</It><sub style={{ fontSize: ".6em", fontFamily: MATH, fontStyle: "italic" }}>beta</sub> = <span style={{ color: "#ffb88c" }}>{beta}</span>
               <Tip style={{ bottom: 30, width: "auto", whiteSpace: "nowrap", borderRadius: 8, padding: "7px 11px", fontSize: 13 }}>beta model forecast</Tip>
             </div>
             <div>|Δ| = <span style={{ color: "#fff2e2" }}>{spread}</span></div>

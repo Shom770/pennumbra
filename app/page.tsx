@@ -1,16 +1,18 @@
+import type { Metadata } from "next";
 import ForecastExperience from "./components/ForecastExperience";
 import { getLatestForecastMetrics } from "./utils/forecast";
+import { isPenn, placeFromQuery, type Place } from "./utils/place";
 
-// Re-render this page at most every 15 minutes, matching the API cache.
-export const revalidate = 900;
+export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
+  const place = placeFromQuery(await searchParams);
+  return isPenn(place) ? {} : { title: `${place.name} — Pennumbra` };
+}
 
-const UPENN = { latitude: 39.95388, longitude: -75.19304 };
-
-async function loadInitialForecasts() {
+async function loadInitialForecasts({ latitude, longitude }: Place) {
   try {
     const [sunrise, sunset] = await Promise.all([
-      getLatestForecastMetrics({ ...UPENN, mode: "sunrise" }),
-      getLatestForecastMetrics({ ...UPENN, mode: "sunset" }),
+      getLatestForecastMetrics({ latitude, longitude, mode: "sunrise" }),
+      getLatestForecastMetrics({ latitude, longitude, mode: "sunset" }),
     ]);
     return { sunrise, sunset };
   } catch (error) {
@@ -19,6 +21,16 @@ async function loadInitialForecasts() {
   }
 }
 
-export default async function Home() {
-  return <ForecastExperience initialForecasts={await loadInitialForecasts()} />;
+// Reading the URL makes this render per request; the forecast fetches underneath
+// are still cached for 15 minutes.
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const place = placeFromQuery(await searchParams);
+  return (
+    <ForecastExperience
+      // Forecasts are held in state, so a new place needs a fresh instance.
+      key={`${place.latitude},${place.longitude}`}
+      place={place}
+      initialForecasts={await loadInitialForecasts(place)}
+    />
+  );
 }

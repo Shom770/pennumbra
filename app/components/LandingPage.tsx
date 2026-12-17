@@ -19,6 +19,15 @@ interface LandingPageProps {
   onModeChange?: (mode: Mode) => void;
   sunriseAt?: string;
   sunsetAt?: string;
+  /** IANA zone the times are shown in */
+  timeZone?: string;
+  /** The selected event isn't happening here soon (polar day or night) */
+  noEvent?: boolean;
+  /** The forecast could not be loaded */
+  failed?: boolean;
+  placePicker?: React.ReactNode;
+  /** Replaces the vantage-point link text where the spots aren't local */
+  spotsLabel?: string;
   onBehindRating?: (e: React.MouseEvent) => void;
   onFindSpot?: (e: React.MouseEvent) => void;
 }
@@ -27,7 +36,7 @@ interface Star { top: string; left: string; s: number; dur: number; delay: numbe
 type CloudEllipse = [cx: number, cy: number, rx: number, ry: number, fill: string, filterId: number];
 type Cloud = [top: string, widthVw: number, heightVh: number, durS: number, delayS: number, ellipses: CloudEllipse[]];
 type Light = [x: number, y: number, opacity: number];
-interface ModeData { kicker: string; score: number; ring2Val: string; ring2Label: string; ring3Val: string; ring3Label: string; }
+interface ModeData { kicker: string; score: number; ring2Label: string; ring3Label: string; }
 interface SkyMood { g: number; s: number; blaze?: number; }
 
 const KEYFRAMES = `
@@ -127,11 +136,11 @@ function CitySkyline() {
 const DATA: Record<Mode, ModeData> = {
   sunset: {
     kicker: "tonight's sunset", score: 78,
-    ring2Val: '6:58 pm', ring2Label: 'GOLDEN HOUR', ring3Val: '7:31 pm', ring3Label: 'SUNSET',
+    ring2Label: 'GOLDEN HOUR', ring3Label: 'SUNSET',
   },
   sunrise: {
     kicker: "tomorrow's sunrise", score: 58,
-    ring2Val: '6:26 am', ring2Label: 'SUNRISE', ring3Val: '6:59 am', ring3Label: 'GOLDEN ENDS',
+    ring2Label: 'SUNRISE', ring3Label: 'GOLDEN ENDS',
   },
 };
 
@@ -187,7 +196,7 @@ export function PennumbraSky({ mode = 'sunset' }: { mode?: Mode }) {
   );
 }
 
-export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, onBehindRating, onFindSpot }: LandingPageProps) {
+export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, timeZone = 'America/New_York', noEvent = false, failed = false, placePicker, spotsLabel, onBehindRating, onFindSpot }: LandingPageProps) {
   const [localMode, setLocalMode] = useState<Mode>(defaultMode);
   const mode = controlledMode ?? localMode;
   const setMode = (nextMode: Mode) => {
@@ -196,10 +205,10 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
   };
   const d = DATA[mode];
   const formatTime = (value?: string) => value
-    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(new Date(value)).toLowerCase()
+    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(value)).toLowerCase()
     : undefined;
   const dateKey = (value: Date | string) => new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/New_York',
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone,
   }).format(new Date(value));
   const sunrise = formatTime(sunriseAt);
   const sunset = formatTime(sunsetAt);
@@ -207,6 +216,8 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
   const sunriseDay = sunriseAt ? dateKey(sunriseAt) : undefined;
   const sunsetDay = sunsetAt ? dateKey(sunsetAt) : undefined;
   const kicker = (() => {
+    if (failed) return "forecast unavailable";
+    if (noEvent) return "not in the next few days";
     if (!sunriseDay || !sunsetDay) return d.kicker;
     if (mode === 'sunrise') {
       return sunriseDay === today ? "today's sunrise" : "tomorrow's sunrise";
@@ -216,8 +227,8 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
   })();
   const goldenStart = sunsetAt ? formatTime(new Date(new Date(sunsetAt).getTime() - 33 * 60_000).toISOString()) : undefined;
   const goldenEnd = sunriseAt ? formatTime(new Date(new Date(sunriseAt).getTime() + 33 * 60_000).toISOString()) : undefined;
-  const ring2Val = mode === 'sunset' ? goldenStart ?? d.ring2Val : sunrise ?? d.ring2Val;
-  const ring3Val = mode === 'sunset' ? sunset ?? d.ring3Val : goldenEnd ?? d.ring3Val;
+  const ring2Val = mode === 'sunset' ? goldenStart ?? '–' : sunrise ?? '–';
+  const ring3Val = mode === 'sunset' ? sunset ?? '–' : goldenEnd ?? '–';
   const loading = scoreProp === undefined;
   const score = loading ? 0 : Math.max(1, Math.min(100, Math.round(scoreProp)));
   const tier = loading ? undefined : TIERS[Math.min(4, Math.max(0, Math.ceil(score / 20) - 1))];
@@ -283,7 +294,7 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
         </div>
         <div className="pn-hero-links" style={{ display: 'flex', alignItems: 'center', gap: 26, fontSize: 15, fontWeight: 600 }}>
           <a className="pn-interactive pn-nav-link" href="#forecast" onClick={onBehindRating} style={{ color: '#fff2e2', textDecoration: 'none' }}>the breakdown</a>
-          <a className="pn-interactive pn-nav-link" href="/vantage" onClick={onFindSpot} style={{ color: '#fff2e2', textDecoration: 'none' }}>vantage points</a>
+          <a className="pn-interactive pn-nav-link" href="/vantage" onClick={onFindSpot} style={{ color: '#fff2e2', textDecoration: 'none' }}>{spotsLabel ?? 'vantage points'}</a>
           <div style={{ display: 'flex', background: 'rgba(20,13,46,.45)', border: '1px solid rgba(255,236,214,.35)', borderRadius: 999, padding: 3, backdropFilter: 'blur(6px)' }}>
             <button className="pn-interactive pn-mode-button" onClick={() => setMode('sunset')} style={pill(mode === 'sunset')}>sunset</button>
             <button className="pn-interactive pn-mode-button" onClick={() => setMode('sunrise')} style={pill(mode === 'sunrise')}>sunrise</button>
@@ -293,11 +304,12 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
 
       {/* hero lockup */}
       <div className="pn-hero-main" style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 24px 12vh' }}>
+        {placePicker}
         <div className="pn-hero-kicker" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,242,226,.9)', textShadow: '0 1px 14px rgba(40,15,60,.5)', position: 'relative', zIndex: 1 }}>{kicker}</div>
-        <div style={{ fontFamily: "var(--font-syne), sans-serif", fontWeight: 700, fontSize: 'clamp(60px, 9vw, 110px)', lineHeight: 1.05, letterSpacing: '-0.03em', textTransform: 'uppercase', color: '#fff6e8', textShadow: '0 6px 44px rgba(90,25,70,.55)', margin: '-6px 0 0' }}>{tier ?? '…'}</div>
+        <div style={{ fontFamily: "var(--font-syne), sans-serif", fontWeight: 700, fontSize: 'clamp(60px, 9vw, 110px)', lineHeight: 1.05, letterSpacing: '-0.03em', textTransform: 'uppercase', color: '#fff6e8', textShadow: '0 6px 44px rgba(90,25,70,.55)', margin: '-6px 0 0' }}>{tier ?? (noEvent ? `no ${mode}` : failed ? '–' : '…')}</div>
         <div className="pn-hero-rings" style={{ display: 'flex', gap: 22, marginTop: 30, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
           {/* score ring */}
-          <div style={{ position: 'relative', width: 118, height: 118, animation: loading ? 'pn-twinkle 1.6s ease-in-out infinite' : undefined }}>
+          <div style={{ position: 'relative', width: 118, height: 118, animation: loading && !noEvent && !failed ? 'pn-twinkle 1.6s ease-in-out infinite' : undefined }}>
             <div style={{ position: 'absolute', inset: 7, borderRadius: '50%', background: ringGrad, backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }} />
             <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: `conic-gradient(#ffd166 ${score}%, rgba(255,242,226,.18) 0)`, WebkitMask: 'radial-gradient(circle, transparent 57%, #000 59%)', mask: 'radial-gradient(circle, transparent 57%, #000 59%)' }} />
             <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
@@ -310,7 +322,7 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
         </div>
         <div className="pn-hero-actions" style={{ display: 'flex', gap: 14, marginTop: 30 }}>
           <a className="pn-interactive pn-button pn-button-secondary" href="#forecast" onClick={onBehindRating} style={{ border: '1.5px solid rgba(255,255,255,.85)', background: 'rgba(255,255,255,.08)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', color: '#fff', fontWeight: 700, fontSize: 15, padding: '13px 26px', borderRadius: 999, textDecoration: 'none' }}>behind the rating</a>
-          <a className="pn-interactive pn-button pn-button-primary" href="/vantage" onClick={onFindSpot} style={{ background: 'rgba(255,209,102,.88)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', color: '#3a1440', fontWeight: 800, fontSize: 15, padding: '13px 26px', borderRadius: 999, textDecoration: 'none' }}>find a spot!</a>
+          <a className="pn-interactive pn-button pn-button-primary" href="/vantage" onClick={onFindSpot} style={{ background: 'rgba(255,209,102,.88)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', color: '#3a1440', fontWeight: 800, fontSize: 15, padding: '13px 26px', borderRadius: 999, textDecoration: 'none' }}>{spotsLabel ?? 'find a spot!'}</a>
         </div>
       </div>
     </div>

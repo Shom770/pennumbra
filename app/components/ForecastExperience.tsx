@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Breakdown from "./Breakdown";
 import LandingPage from "./LandingPage";
+import PlacePicker from "./PlacePicker";
+import { isPenn, type Place } from "../utils/place";
 
 type Mode = "sunset" | "sunrise";
 
 interface ApiModelMetrics {
-  model: "ncep_hrrr_conus" | "ncep_rrfs_conus";
+  role: "alpha" | "beta";
   highCloudCover: number;
   lowCloudCover: number;
   relativeHumidity: number;
@@ -15,27 +17,35 @@ interface ApiModelMetrics {
   score: number;
 }
 
-interface ApiForecast {
+type ApiForecast = {
   mode: Mode;
+  timezone: string;
   fetchedAt: string;
-  modelRunAt: string;
-  sunriseAt: string;
-  sunsetAt: string;
-  combinedScore: number;
-  models: ApiModelMetrics[];
-}
-
-const UPENN = { latitude: 39.95388, longitude: -75.19304 };
+  sunriseAt: string | null;
+  sunsetAt: string | null;
+} & (
+  | { status: "no-event" }
+  | {
+      status: "ok";
+      modelRunAt: string;
+      combinedScore: number;
+      models: ApiModelMetrics[];
+    }
+);
 
 function firstUpcomingMode(sunrise: ApiForecast, sunset: ApiForecast): Mode {
+  if (!sunrise.sunriseAt) return "sunset";
+  if (!sunset.sunsetAt) return "sunrise";
   return new Date(sunrise.sunriseAt).getTime() < new Date(sunset.sunsetAt).getTime()
     ? "sunrise"
     : "sunset";
 }
 
 export default function ForecastExperience({
+  place,
   initialForecasts,
 }: {
+  place: Place;
   initialForecasts?: Record<Mode, ApiForecast>;
 }) {
   const [mode, setMode] = useState<Mode>(() =>
@@ -46,15 +56,17 @@ export default function ForecastExperience({
   const [forecasts, setForecasts] = useState<Partial<Record<Mode, ApiForecast>>>(
     initialForecasts ?? {},
   );
+  const [failed, setFailed] = useState(false);
   const hasUserSelectedMode = useRef(false);
+  const { latitude, longitude } = place;
 
   useEffect(() => {
     if (initialForecasts) return;
     const controller = new AbortController();
     const load = (requestedMode: Mode) => {
       const params = new URLSearchParams({
-        lat: String(UPENN.latitude),
-        lon: String(UPENN.longitude),
+        lat: String(latitude),
+        lon: String(longitude),
         mode: requestedMode,
       });
       return fetch(`/api/forecast?${params}`, { signal: controller.signal }).then((response) => {
@@ -72,42 +84,45 @@ export default function ForecastExperience({
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
           console.error(error);
+          setFailed(true);
         }
       });
     return () => controller.abort();
-  }, [initialForecasts]);
+  }, [initialForecasts, latitude, longitude]);
 
   const activeForecast = forecasts[mode] ?? null;
+  const scored = activeForecast?.status === "ok" ? activeForecast : null;
+  const noEvent = activeForecast?.status === "no-event";
   const solarForecast = activeForecast ?? forecasts.sunrise ?? forecasts.sunset;
   const live = useMemo(() => {
-    if (!activeForecast || activeForecast.models.length < 2) return null;
-    const hrrr = activeForecast.models.find((item) => item.model === "ncep_hrrr_conus");
-    const rrfs = activeForecast.models.find((item) => item.model === "ncep_rrfs_conus");
-    if (!hrrr || !rrfs) return null;
+    if (!scored) return null;
+    const alpha = scored.models.find((item) => item.role === "alpha");
+    const beta = scored.models.find((item) => item.role === "beta");
+    if (!alpha || !beta) return null;
     const mean = (key: "highCloudCover" | "lowCloudCover" | "relativeHumidity" | "aerosolOpticalDepth") =>
-      (hrrr[key] + rrfs[key]) / 2;
+      (alpha[key] + beta[key]) / 2;
     return {
       observations: {
         highCloudCover: mean("highCloudCover"),
         lowCloudCover: mean("lowCloudCover"),
         relativeHumidity: mean("relativeHumidity"),
         aerosolOpticalDepth: mean("aerosolOpticalDepth"),
-        hrrr: {
-          highCloudCover: hrrr.highCloudCover,
-          lowCloudCover: hrrr.lowCloudCover,
-          relativeHumidity: hrrr.relativeHumidity,
+        alpha: {
+          highCloudCover: alpha.highCloudCover,
+          lowCloudCover: alpha.lowCloudCover,
+          relativeHumidity: alpha.relativeHumidity,
         },
-        rrfs: {
-          highCloudCover: rrfs.highCloudCover,
-          lowCloudCover: rrfs.lowCloudCover,
-          relativeHumidity: rrfs.relativeHumidity,
+        beta: {
+          highCloudCover: beta.highCloudCover,
+          lowCloudCover: beta.lowCloudCover,
+          relativeHumidity: beta.relativeHumidity,
         },
       },
-      modelScores: { hrrr: hrrr.score, rrfs: rrfs.score },
+      modelScores: { alpha: alpha.score, beta: beta.score },
     };
-  }, [activeForecast]);
+  }, [scored]);
 
-  const score = activeForecast?.combinedScore;
+  const score = scored?.combinedScore;
   const selectMode = (nextMode: Mode) => {
     hasUserSelectedMode.current = true;
     setMode(nextMode);
@@ -116,7 +131,7 @@ export default function ForecastExperience({
     ? new Intl.DateTimeFormat("en-US", {
         hour: "numeric",
         minute: "2-digit",
-        timeZone: "America/New_York",
+        timeZone: activeForecast.timezone,
       }).format(new Date(activeForecast.fetchedAt)).toLowerCase()
     : "loading live data";
 
@@ -126,18 +141,36 @@ export default function ForecastExperience({
         score={score}
         mode={mode}
         onModeChange={selectMode}
-        sunriseAt={solarForecast?.sunriseAt}
-        sunsetAt={solarForecast?.sunsetAt}
+        sunriseAt={solarForecast?.sunriseAt ?? undefined}
+        sunsetAt={solarForecast?.sunsetAt ?? undefined}
+        timeZone={solarForecast?.timezone}
+        noEvent={noEvent}
+        failed={failed}
+        placePicker={<PlacePicker place={place} />}
+        spotsLabel={isPenn(place) ? undefined : "philly spots"}
       />
       <section aria-label="Sunset and sunrise forecast details">
-        <Breakdown
-          mode={mode}
-          score={score}
-          updatedAt={updatedAt}
-          modelRunAt={activeForecast?.modelRunAt}
-          observations={live?.observations}
-          modelScores={live?.modelScores}
-        />
+        {noEvent ? (
+          <p id="forecast" className="mx-auto max-w-xl px-6 py-16 text-center text-[#d9c9f2]">
+            There&apos;s no {mode} here in the next few days, so there&apos;s nothing to score. This
+            close to the pole, the sun can stay up, or stay down, for days at a time.
+          </p>
+        ) : !scored ? (
+          <p id="forecast" role="status" className="mx-auto max-w-xl px-6 py-16 text-center text-[#d9c9f2]">
+            {failed
+              ? `The forecast for ${place.name} didn't load. Refresh to try again.`
+              : "loading live data…"}
+          </p>
+        ) : (
+          <Breakdown
+            mode={mode}
+            score={score}
+            updatedAt={updatedAt}
+            modelRunAt={scored?.modelRunAt}
+            observations={live?.observations}
+            modelScores={live?.modelScores}
+          />
+        )}
       </section>
     </main>
   );

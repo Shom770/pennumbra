@@ -1,23 +1,33 @@
 import "server-only";
+import { isValidCoordinates, roundCoordinate } from "./place";
 
 export type ForecastMode = "sunset" | "sunrise";
-export type ForecastModel = "ncep_hrrr_conus" | "ncep_rrfs_conus";
+export type ForecastModel =
+  | "ncep_hrrr_conus"
+  | "ncep_rrfs_conus"
+  | "gfs_global"
+  | "ecmwf_ifs025";
+export type ModelRole = "alpha" | "beta";
 type NumberSeries = Array<number | null>;
 
 interface WeatherApiResponse {
   latitude: number;
   longitude: number;
-  timezone: string;
   hourly: {
     time: number[];
     cloud_cover_high: NumberSeries;
     cloud_cover_low: NumberSeries;
     relative_humidity_2m: NumberSeries;
   };
+}
+
+interface SunApiResponse {
+  timezone: string;
   daily: {
     time: number[];
     sunrise: NumberSeries;
     sunset: NumberSeries;
+    daylight_duration: NumberSeries;
   };
 }
 
@@ -29,6 +39,7 @@ interface AirQualityApiResponse {
 }
 
 export interface ModelMetrics {
+  role: ModelRole;
   model: ForecastModel;
   runAt: string;
   validAt: string;
@@ -39,15 +50,27 @@ export interface ModelMetrics {
   score: number;
 }
 
-export interface ForecastMetrics {
+interface ForecastBase {
   location: { latitude: number; longitude: number };
+  /** IANA zone of the location, for displaying every time below. */
+  timezone: string;
   mode: ForecastMode;
+  /** Null when the sun does not rise/set in the next few days (polar day or night). */
+  sunriseAt: string | null;
+  sunsetAt: string | null;
+  fetchedAt: string;
+}
+
+/** The requested event isn't happening here soon, so there is nothing to score. */
+export interface NoEventForecast extends ForecastBase {
+  status: "no-event";
+}
+
+export interface ScoredForecast extends ForecastBase {
+  status: "ok";
   eventAt: string;
   modelRunAt: string;
   validAt: string;
-  sunriseAt: string;
-  sunsetAt: string;
-  fetchedAt: string;
   models: ModelMetrics[];
   combinedScore: number;
   modelSpread: number;
@@ -57,6 +80,29 @@ export interface ForecastMetrics {
     aerosols: string;
   };
 }
+
+export type ForecastMetrics = ScoredForecast | NoEventForecast;
+
+interface ModelPair {
+  models: Record<ModelRole, ForecastModel>;
+  /** Rough time from initialization until both models are in the archive. */
+  publicationDelayHours: number;
+  source: string;
+}
+
+const REGIONAL_PAIR: ModelPair = {
+  models: { alpha: "ncep_hrrr_conus", beta: "ncep_rrfs_conus" },
+  publicationDelayHours: 3,
+  source: "NOAA HRRR CONUS and RRFS CONUS 3 km, synchronized single run via Open-Meteo",
+};
+const GLOBAL_PAIR: ModelPair = {
+  models: { alpha: "gfs_global", beta: "ecmwf_ifs025" },
+  publicationDelayHours: 7,
+  source: "NOAA GFS and ECMWF IFS global, synchronized single run via Open-Meteo",
+};
+
+/** The model's grid does not include the requested coordinates. */
+class OutsideCoverageError extends Error {}
 
 const SINGLE_RUNS_API = "https://single-runs-api.open-meteo.com/v1/forecast";
 const AIR_QUALITY_API =
@@ -82,17 +128,17 @@ function nearestCommonTime(left: number[], right: number[], target: number): num
   const rightTimes = new Set(right);
   const common = left.filter((time) => rightTimes.has(time));
   if (!common.length) {
-    throw new Error("HRRR and NAM did not return a common forecast timestamp.");
+    throw new Error("The two models did not return a common forecast timestamp.");
   }
   return common.reduce((best, time) =>
     Math.abs(time - target) < Math.abs(best - target) ? time : best,
   );
 }
 
-function latestLikelyAvailableCommonRun(now = Date.now()): Date {
-  // NAM initializes at 00/06/12/18 UTC. Allow three hours for both regional
-  // models to finish and reach the archive before selecting the shared cycle.
-  const delayed = new Date(now - 3 * 60 * 60 * 1000);
+function latestLikelyAvailableCommonRun(delayHours: number, now = Date.now()): Date {
+  // Every pair shares the 00/06/12/18 UTC cycles. Allow time for both models to
+  // finish and reach the archive before selecting the shared cycle.
+  const delayed = new Date(now - delayHours * 60 * 60 * 1000);
   delayed.setUTCMinutes(0, 0, 0);
   delayed.setUTCHours(Math.floor(delayed.getUTCHours() / 6) * 6);
   return delayed;
@@ -114,13 +160,18 @@ function meanAtEvent(series: NumberSeries, times: number[], center: number, name
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function nextEvent(response: Pick<WeatherApiResponse, "daily">, mode: ForecastMode): number {
+function nextEvent({ daily }: SunApiResponse, mode: ForecastMode): number | null {
   const now = Date.now() / 1000;
-  const events = response.daily[mode].filter(
-    (value): value is number => typeof value === "number" && value > now,
-  );
-  if (!events.length) throw new Error(`No upcoming ${mode} was returned.`);
-  return events[0];
+  const event = daily[mode].find((value, index) => {
+    // On polar days and nights the feed reports midnight instead of a real event.
+    const daylight = finite(daily.daylight_duration[index], "daylight duration");
+    return daylight > 0 && daylight < 86400 && typeof value === "number" && value > now;
+  });
+  return event ?? null;
+}
+
+function isoTime(seconds: number | null): string | null {
+  return seconds === null ? null : new Date(seconds * 1000).toISOString();
 }
 
 function scoreMetrics(
@@ -149,6 +200,10 @@ async function fetchJson<T>(url: URL): Promise<T> {
     next: { revalidate: 900 },
   });
   if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { reason?: string } | null;
+    if (response.status === 400 && body?.reason?.includes("No data is available for this location")) {
+      throw new OutsideCoverageError(body.reason);
+    }
     throw new Error(`Forecast provider returned HTTP ${response.status}.`);
   }
   return (await response.json()) as T;
@@ -174,26 +229,44 @@ function weatherUrl(
   return url;
 }
 
-async function fetchCommonModelRun(latitude: number, longitude: number) {
-  const models: ForecastModel[] = ["ncep_hrrr_conus", "ncep_rrfs_conus"];
-  const initialRun = latestLikelyAvailableCommonRun();
+async function fetchCommonModelRun(latitude: number, longitude: number, pair: ModelPair) {
+  const { alpha, beta } = pair.models;
+  const initialRun = latestLikelyAvailableCommonRun(pair.publicationDelayHours);
   let lastError: unknown;
 
   // Publication occasionally trails the usual delay, so walk backward through
-  // common RRFS cycles rather than mixing a fresh HRRR run with an older RRFS run.
+  // common cycles rather than mixing a fresh run of one with an older run of the other.
   for (let offset = 0; offset < 4; offset++) {
     const run = new Date(initialRun.getTime() - offset * 6 * 60 * 60 * 1000);
     try {
       const responses = await Promise.all([
-        fetchJson<WeatherApiResponse>(weatherUrl(latitude, longitude, models[0], run)),
-        fetchJson<WeatherApiResponse>(weatherUrl(latitude, longitude, models[1], run)),
+        fetchJson<WeatherApiResponse>(weatherUrl(latitude, longitude, alpha, run)),
+        fetchJson<WeatherApiResponse>(weatherUrl(latitude, longitude, beta, run)),
       ]);
-      return { models, responses, run };
+      return { pair, responses, run };
     } catch (error) {
+      // An older run won't cover this location either.
+      if (error instanceof OutsideCoverageError) throw error;
       lastError = error;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("No common HRRR/NAM run was available.");
+  throw lastError instanceof Error ? lastError : new Error("No common model run was available.");
+}
+
+/** Prefers the 3 km regional models, falling back to global ones outside their grid. */
+async function fetchWeather(latitude: number, longitude: number) {
+  // Loose box around the regional grid: it only saves a doomed request for places
+  // that are clearly elsewhere. Inside it, the API decides what is covered.
+  const mayBeRegional =
+    latitude > 20 && latitude < 55 && longitude > -136 && longitude < -58;
+  if (mayBeRegional) {
+    try {
+      return await fetchCommonModelRun(latitude, longitude, REGIONAL_PAIR);
+    } catch (error) {
+      if (!(error instanceof OutsideCoverageError)) throw error;
+    }
+  }
+  return fetchCommonModelRun(latitude, longitude, GLOBAL_PAIR);
 }
 
 function sunUrl(latitude: number, longitude: number): URL {
@@ -201,10 +274,10 @@ function sunUrl(latitude: number, longitude: number): URL {
   url.search = new URLSearchParams({
     latitude: String(latitude),
     longitude: String(longitude),
-    daily: "sunrise,sunset",
+    daily: "sunrise,sunset,daylight_duration",
     forecast_days: "3",
     timeformat: "unixtime",
-    timezone: "UTC",
+    timezone: "auto",
   }).toString();
   return url;
 }
@@ -223,28 +296,40 @@ function airQualityUrl(latitude: number, longitude: number): URL {
 }
 
 export async function getLatestForecastMetrics({
-  latitude,
-  longitude,
+  latitude: exactLatitude,
+  longitude: exactLongitude,
   mode = "sunset",
 }: {
   latitude: number;
   longitude: number;
   mode?: ForecastMode;
 }): Promise<ForecastMetrics> {
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+  if (!isValidCoordinates(exactLatitude, exactLongitude)) {
     throw new RangeError("Latitude or longitude is outside its valid range.");
   }
+  const latitude = roundCoordinate(exactLatitude);
+  const longitude = roundCoordinate(exactLongitude);
 
-  const [{ models, responses: weatherResponses, run }, air, sun] = await Promise.all([
-    fetchCommonModelRun(latitude, longitude),
+  const [{ pair, responses: weatherResponses, run }, air, sun] = await Promise.all([
+    fetchWeather(latitude, longitude),
     fetchJson<AirQualityApiResponse>(airQualityUrl(latitude, longitude)),
-    fetchJson<Pick<WeatherApiResponse, "daily">>(sunUrl(latitude, longitude)),
+    fetchJson<SunApiResponse>(sunUrl(latitude, longitude)),
   ]);
-  const [hrrr, nam] = weatherResponses;
+  const [alpha, beta] = weatherResponses;
   const sunriseAt = nextEvent(sun, "sunrise");
   const sunsetAt = nextEvent(sun, "sunset");
   const eventAt = mode === "sunrise" ? sunriseAt : sunsetAt;
-  const validAt = nearestCommonTime(hrrr.hourly.time, nam.hourly.time, eventAt);
+  const base: ForecastBase = {
+    location: { latitude, longitude },
+    timezone: sun.timezone,
+    mode,
+    sunriseAt: isoTime(sunriseAt),
+    sunsetAt: isoTime(sunsetAt),
+    fetchedAt: new Date().toISOString(),
+  };
+  if (eventAt === null) return { ...base, status: "no-event" };
+
+  const validAt = nearestCommonTime(alpha.hourly.time, beta.hourly.time, eventAt);
   const airIndex = nearestIndex(air.hourly.time, validAt);
   const aod = finite(
     air.hourly.aerosol_optical_depth[airIndex],
@@ -255,8 +340,10 @@ export async function getLatestForecastMetrics({
     const highCloudCover = meanAtEvent(response.hourly.cloud_cover_high, response.hourly.time, validAt, "high cloud cover");
     const lowCloudCover = meanAtEvent(response.hourly.cloud_cover_low, response.hourly.time, validAt, "low cloud cover");
     const relativeHumidity = meanAtEvent(response.hourly.relative_humidity_2m, response.hourly.time, validAt, "relative humidity");
+    const role: ModelRole = modelIndex === 0 ? "alpha" : "beta";
     return {
-      model: models[modelIndex],
+      role,
+      model: pair.models[role],
       runAt: run.toISOString(),
       validAt: new Date(validAt * 1000).toISOString(),
       highCloudCover,
@@ -277,20 +364,17 @@ export async function getLatestForecastMetrics({
     mean("relativeHumidity"),
   );
   return {
-    location: { latitude, longitude },
-    mode,
+    ...base,
+    status: "ok",
     eventAt: new Date(eventAt * 1000).toISOString(),
     modelRunAt: run.toISOString(),
     validAt: new Date(validAt * 1000).toISOString(),
-    sunriseAt: new Date(sunriseAt * 1000).toISOString(),
-    sunsetAt: new Date(sunsetAt * 1000).toISOString(),
-    fetchedAt: new Date().toISOString(),
     models: metrics,
     combinedScore,
     modelSpread,
     confidence: modelSpread <= 5 ? "high" : modelSpread <= 12 ? "medium" : "low",
     sources: {
-      weather: "NOAA HRRR CONUS and NAM CONUS 3 km, synchronized single run via Open-Meteo",
+      weather: pair.source,
       aerosols: "CAMS global aerosol optical depth via Open-Meteo",
     },
   };

@@ -7,7 +7,7 @@ import { isMongoConfigured, listPublishedSpots } from "../utils/submissions";
 
 export const metadata: Metadata = {
   title: "Vantage points — Pennumbra",
-  description: "Where you can watch the sunset and sunrise around Penn.",
+  description: "Where you can watch the sunset and sunrise around Penn and Philadelphia.",
 };
 
 // The list is read per request so a newly published spot shows up without a rebuild.
@@ -69,7 +69,7 @@ export default async function VantagePage() {
 
       <section className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-4 pb-8 pt-2 text-center sm:px-6 sm:pt-[3vh]">
         <h1 className="m-0 w-full max-w-4xl bg-[radial-gradient(ellipse_at_center,rgba(20,13,46,.2)_0%,rgba(20,13,46,.1)_46%,transparent_76%)] px-2 py-2 text-[clamp(18px,5vw,38px)] font-bold uppercase leading-tight tracking-[-0.025em] text-[#fff6e8] backdrop-blur-[2px] sm:whitespace-nowrap sm:px-4 [font-family:var(--font-syne)] [text-shadow:0_3px_18px_rgba(20,13,46,.9),0_1px_3px_rgba(20,13,46,.8)]">
-          where to watch the sunset / sunrise
+          where to watch in philly
         </h1>
 
         <div className="vp-grid-window relative mt-5 h-[62vh] min-h-[400px] max-h-[620px] w-full max-w-5xl overflow-y-auto rounded-2xl pr-1 sm:mt-6 sm:h-[55vh] sm:min-h-[360px] sm:max-h-[520px] sm:pr-2">

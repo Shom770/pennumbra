@@ -39,7 +39,8 @@ preview, type and size validation, replace/remove). The submission gets added to
 
 | Endpoint | Method | Description |
 | --- | --- | --- |
-| `/api/forecast?lat=&lon=&mode=` | GET | Scored forecast for a location. `mode` is `sunset` or `sunrise`; coordinates default to Penn's campus. Cached for 15 min |
+| `/api/forecast?lat=&lon=&mode=` | GET | Scored forecast for a location. `mode` is `sunset` or `sunrise`; coordinates default to Penn's campus. Uses HRRR + RRFS where they have coverage and GFS + ECMWF everywhere else. `status` is `no-event` when the sun won't rise/set there soon. Cached for 15 min |
+| `/api/places?q=` | GET | City search for the location picker, via Open-Meteo geocoding |
 | `/api/spots` | POST | Accepts the submission form as `multipart/form-data`. Validates every field & writes the photo to GridFS and the document to the spots collection |
 | `/api/spots/[id]/picture` | GET | Streams a spot's photo out of GridFS with a long immutable cache header |
 
