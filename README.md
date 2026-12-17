@@ -31,8 +31,11 @@ preview, type and size validation, replace/remove). The submission gets added to
 
 **Checking the forecast.** Nothing here changes the formula; it collects what's needed to judge it.
 
-- An hourly job (`vercel.json`, Vercel Schedules) saves the forecast for Penn and seven other cities (`app/utils/cities.ts`) to the `predictions` collection, once per model run.
-- After each sunrise or sunset, the same job saves the real weather to `observations`: the nearest airport report, plus GOES-19 satellite cloud layers for US cities.
+- An hourly job (`vercel.json`, Vercel Schedules) saves the forecast for Penn, seven other cities and six NOAA weather buoys (`app/utils/cities.ts`) to the `predictions` collection, once per model run.
+- After each sunrise or sunset, the same job saves the real weather to `observations`: the nearest airport report, plus GOES-19 satellite cloud layers for US places. Buoys get the satellite only.
+- The buoys carry cameras, and their photos are public domain. Gemini Decision 2 scores the one nearest each sunrise or sunset out of 100 (`app/utils/skyScore.ts`) without seeing the forecast. The score goes to `skyScores` next to the prediction; the image is not kept. Photos are hourly, so events with none close enough are skipped (`app/utils/cameras.ts`). It needs `GEMINI_API_KEY`.
+
+To try the camera rubric on your own photos, run `npm run score-sky -- photo.jpg`.
 
 If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/forecast.ts`.
 

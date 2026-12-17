@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "node --env-file=.env scripts/seed-spots.mjs"
+    "seed": "node --env-file=.env scripts/seed-spots.mjs",
+    "score-sky": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/score-sky.mjs"
   },
   "dependencies": {
     "@vercel/schedules": "^0.1.0",

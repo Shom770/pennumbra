@@ -190,6 +190,13 @@ export default function ForecastExperience({
           />
         )}
       </section>
+      <footer className="px-6 pb-8 pt-4 text-center text-xs text-[#b9a8d9]">
+        Weather data by{" "}
+        <a href="https://open-meteo.com/" className="text-inherit underline">Open-Meteo</a>
+        {" "}(<a href="https://creativecommons.org/licenses/by/4.0/" className="text-inherit underline">CC BY 4.0</a>)
+        {" "}· Place search by{" "}
+        <a href="https://www.geonames.org/" className="text-inherit underline">GeoNames</a>
+      </footer>
     </main>
   );
 }

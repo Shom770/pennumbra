@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TRACKED_CITIES, type TrackedCity } from "./cities";
 import { getDb } from "./mongodb";
-import { predictionsCollection, type EventKey } from "./predictions";
+import { pastEvents, type EventKey } from "./predictions";
 
 const METAR_API = "https://aviationweather.gov/api/data/metar";
 const GOES_BUCKET = "https://noaa-goes19.s3.amazonaws.com";
@@ -38,6 +38,7 @@ interface SatelliteClouds {
 
 interface ObservationDocument extends EventKey {
   eventAt: Date;
+  /** Null at buoys, which have no airport nearby. */
   airport: AirportWeather | null;
   /** Null outside the US scan area. */
   satellite: SatelliteClouds | null;
@@ -209,22 +210,8 @@ export async function saveObservations(): Promise<string[]> {
   const observations = (await getDb()).collection<ObservationDocument>("observations");
   await observations.createIndex({ placeKey: 1, mode: 1, eventDate: 1 }, { unique: true });
 
-  const now = Date.now();
-  const events = await (await predictionsCollection())
-    .aggregate<{ _id: EventKey; eventAt: Date }>([
-      { $match: { eventAt: { $gt: new Date(now - GIVE_UP_MS), $lt: new Date(now - SETTLE_MS) } } },
-      { $sort: { modelRunAt: 1 } },
-      {
-        $group: {
-          _id: { placeKey: "$placeKey", mode: "$mode", eventDate: "$eventDate" },
-          eventAt: { $last: "$eventAt" },
-        },
-      },
-    ])
-    .toArray();
-
   const failures: string[] = [];
-  for (const { _id: key, eventAt } of events) {
+  for (const { key, eventAt } of await pastEvents(SETTLE_MS, GIVE_UP_MS)) {
     const city = TRACKED_CITIES.find((item) => item.key === key.placeKey);
     const existing = await observations.findOne(key);
     if (!city || existing?.complete) continue;
@@ -238,7 +225,10 @@ export async function saveObservations(): Promise<string[]> {
         return null;
       }
     };
-    const airport = existing?.airport ?? (await attempt("airport weather", () => airportWeather(city.station, eventAt)));
+    const { station } = city;
+    const airport =
+      existing?.airport ??
+      (station ? await attempt("airport weather", () => airportWeather(station, eventAt)) : null);
     const satellite =
       existing?.satellite ??
       (city.goes ? await attempt("satellite clouds", () => satelliteClouds(city, eventAt)) : null);
@@ -250,7 +240,7 @@ export async function saveObservations(): Promise<string[]> {
           eventAt,
           airport,
           satellite,
-          complete: airport !== null && (satellite !== null || !city.goes),
+          complete: (airport !== null || !station) && (satellite !== null || !city.goes),
           updatedAt: new Date(),
         },
       },

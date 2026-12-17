@@ -115,3 +115,31 @@ export async function savePredictions(): Promise<string[]> {
   }
   return failures;
 }
+
+export interface PastEvent {
+  key: EventKey;
+  eventAt: Date;
+  /** From the last prediction made before the event. */
+  predictedScore: number;
+  predictionId: ObjectId;
+}
+
+/** Events with saved predictions that happened between `minAgeMs` and `maxAgeMs` ago. */
+export async function pastEvents(minAgeMs: number, maxAgeMs: number): Promise<PastEvent[]> {
+  const now = Date.now();
+  return (await predictionsCollection())
+    .aggregate<PastEvent>([
+      { $match: { eventAt: { $gt: new Date(now - maxAgeMs), $lt: new Date(now - minAgeMs) } } },
+      { $sort: { modelRunAt: 1, capturedAt: 1 } },
+      {
+        $group: {
+          _id: { placeKey: "$placeKey", mode: "$mode", eventDate: "$eventDate" },
+          eventAt: { $last: "$eventAt" },
+          predictedScore: { $last: "$combinedScore" },
+          predictionId: { $last: "$_id" },
+        },
+      },
+      { $project: { _id: 0, key: "$_id", eventAt: 1, predictedScore: 1, predictionId: 1 } },
+    ])
+    .toArray();
+}
