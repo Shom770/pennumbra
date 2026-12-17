@@ -5,6 +5,7 @@ import Breakdown from "./Breakdown";
 import LandingPage from "./LandingPage";
 import PlacePicker from "./PlacePicker";
 import { isPenn, type Place } from "../utils/place";
+import type { SkylineScenes } from "../utils/skyline/types";
 
 type Mode = "sunset" | "sunrise";
 
@@ -47,9 +48,11 @@ function firstUpcomingMode(sunrise: ApiForecast, sunset: ApiForecast): Mode {
 export default function ForecastExperience({
   place,
   initialForecasts,
+  skylines,
 }: {
   place: Place;
   initialForecasts?: Record<Mode, ApiForecast>;
+  skylines?: SkylineScenes;
 }) {
   const [mode, setMode] = useState<Mode>(() =>
     initialForecasts
@@ -165,6 +168,7 @@ export default function ForecastExperience({
         noEvent={noEvent}
         failed={failed}
         placePicker={<PlacePicker place={place} />}
+        skylines={skylines}
         spotsLabel={isPenn(place) ? undefined : "philly spots"}
       />
       <section aria-label="Sunset and sunrise forecast details">
@@ -196,6 +200,16 @@ export default function ForecastExperience({
         {" "}(<a href="https://creativecommons.org/licenses/by/4.0/" className="text-inherit underline">CC BY 4.0</a>)
         {" "}· Place search by{" "}
         <a href="https://www.geonames.org/" className="text-inherit underline">GeoNames</a>
+        <br />
+        Skyline ©{" "}
+        <a href="https://www.openstreetmap.org/copyright" className="text-inherit underline">OpenStreetMap contributors</a>
+        {" "}(ODbL), ©{" "}
+        <a href="https://openmaptiles.org/" className="text-inherit underline">OpenMapTiles</a>
+        {" "}·{" "}
+        <a href="https://openfreemap.org/" className="text-inherit underline">OpenFreeMap</a>
+        {" "}· Terrain:{" "}
+        <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" className="text-inherit underline">Mapzen</a>
+        , USGS 3DEP, SRTM, GMTED2010, EU-DEM (Copernicus)
       </footer>
     </main>
   );

@@ -39,6 +39,9 @@ To try the camera rubric on your own photos, run `npm run score-sky -- photo.jpg
 
 If you change how scores are calculated, bump `FORMULA_VERSION` in `app/utils/forecast.ts`.
 
+## Skyline
+The background shows real OpenStreetMap buildings, looking toward the sunrise or sunset. Penn's views are prepared in `app/utils/skyline/penn.json`, with landmarks like FMC Tower shaped by hand. Other places are drawn on first visit and cached for 30 days (`app/utils/skyline/area.ts`).
+
 ## Running locally
 1. Clone the repository
 2. Run `npm install` to download all the dependencies.

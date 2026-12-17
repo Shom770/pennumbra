@@ -7,6 +7,8 @@
 
 import React, { useState } from 'react';
 import Logo from './Logo';
+import Skyline from './Skyline';
+import type { SkylineScenes } from '../utils/skyline/types';
 
 type Mode = 'sunset' | 'sunrise';
 type Tier = 'BUST' | 'DUD' | 'MEH' | 'GREAT' | 'BANGER';
@@ -26,6 +28,7 @@ interface LandingPageProps {
   /** The forecast could not be loaded */
   failed?: boolean;
   placePicker?: React.ReactNode;
+  skylines?: SkylineScenes;
   /** Replaces the vantage-point link text where the spots aren't local */
   spotsLabel?: string;
   onBehindRating?: (e: React.MouseEvent) => void;
@@ -35,19 +38,16 @@ interface LandingPageProps {
 interface Star { top: string; left: string; s: number; dur: number; delay: number; c: string; }
 type CloudEllipse = [cx: number, cy: number, rx: number, ry: number, fill: string, filterId: number];
 type Cloud = [top: string, widthVw: number, heightVh: number, durS: number, delayS: number, ellipses: CloudEllipse[]];
-type Light = [x: number, y: number, opacity: number];
 interface ModeData { kicker: string; score: number; ring2Label: string; ring3Label: string; }
 interface SkyMood { g: number; s: number; blaze?: number; }
 
 const KEYFRAMES = `
 @keyframes pn-drift { from { transform: translateX(-50vw); } to { transform: translateX(115vw); } }
 @keyframes pn-twinkle { 0%,100% { opacity: .9; } 50% { opacity: .1; } }
-@keyframes pn-cityTwinkle { 0%, 100% { opacity: .28; } 38% { opacity: .92; } 55% { opacity: .46; } 72% { opacity: 1; } }
 @keyframes pn-sunBreathe { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
-.pn-city-mobile { display: none; }
+.pn-skyline { position: absolute; bottom: 0; left: 0; width: 100%; height: 44vh; overflow: visible; }
 @media (max-width: 680px) {
-  .pn-city-desktop { display: none !important; }
-  .pn-city-mobile { display: block !important; }
+  .pn-skyline { height: 30vh; }
   .pn-hero-nav { padding: 20px 18px !important; align-items: flex-start !important; }
   .pn-hero-links { width: 100%; gap: 12px !important; justify-content: space-between; font-size: 12px !important; }
   .pn-hero-links > a { display: none; }
@@ -85,52 +85,9 @@ const CLOUDS: Cloud[] = [
   ['60%', 48, 12, 118, -30, [[450, 140, 300, 30, 'rgba(240,185,140,.2)', 2]]],
 ];
 
-// Window lights: [x, y, opacity], all 4x5 rects
-const LIGHTS: Light[] = [
-  [538, 70, .75], [550, 70, .35], [538, 84, .5], [550, 84, .8], [538, 98, .3], [550, 98, .6],
-  [744, 52, .7], [756, 52, .4], [768, 52, .85], [744, 66, .3], [756, 66, .6], [768, 66, .25],
-  [744, 80, .5], [756, 80, .75], [768, 80, .35], [744, 94, .25], [756, 94, .45], [768, 94, .65],
-  [956, 34, .8], [968, 34, .35], [956, 48, .55], [968, 48, .7], [956, 62, .25], [968, 62, .5],
-  [956, 76, .65], [968, 76, .3], [956, 90, .4], [968, 90, .75], [956, 104, .6], [968, 104, .25],
-  [1196, 78, .6], [1208, 78, .35], [1196, 92, .3], [1208, 92, .7],
-  [234, 78, .55], [246, 78, .3], [234, 92, .7], [246, 92, .4], [234, 106, .35], [246, 106, .6],
-  [430, 86, .6], [442, 86, .3], [430, 100, .35], [442, 100, .7],
-  [118, 94, .5], [130, 94, .3], [118, 108, .65], [130, 108, .35],
-  [862, 74, .55], [874, 74, .3], [862, 88, .35], [874, 88, .65],
-  [652, 88, .5], [664, 88, .3], [652, 102, .6], [664, 102, .35],
-];
-
-const SKYLINE_BACK = 'M0,160 L0,110 L50,110 L58,102 L96,102 L104,110 L150,110 L150,88 L160,80 L200,80 L210,88 L210,110 L280,110 L280,72 L296,58 L312,72 L312,110 L360,110 L360,96 L430,96 L430,110 L490,110 L490,64 L500,64 L500,54 L540,54 L540,110 L610,110 L610,90 L618,82 L680,82 L688,90 L688,110 L760,110 L760,50 L800,38 L800,110 L860,110 L860,98 L930,98 L930,110 L990,110 L990,68 L1000,60 L1040,60 L1050,68 L1050,110 L1120,110 L1120,92 L1190,92 L1190,110 L1250,110 L1250,76 L1266,62 L1282,76 L1282,110 L1350,110 L1358,102 L1400,102 L1408,110 L1440,110 L1440,160 Z';
-
-const SKYLINE_FRONT = 'M0,160 L0,126 L28,126 L28,116 L34,112 L40,116 L40,126 L96,126 L96,98 L128,74 L160,90 L160,126 L214,126 L214,72 L224,72 L224,60 L262,60 L262,72 L272,72 L272,126 L330,126 L330,72 L338,66 L372,66 L380,72 L380,126 L418,126 L418,68 L438,42 L458,68 L458,126 L512,126 L512,70 L524,70 L524,54 L548,26 L572,54 L572,70 L584,70 L584,126 L642,126 L642,80 L668,80 L668,68 L676,68 L676,80 L692,80 L692,126 L724,126 L724,34 L730,30 L788,30 L794,34 L794,126 L846,126 L846,52 L852,46 L892,46 L900,52 L900,126 L930,126 L930,24 L938,16 L996,16 L1004,24 L1004,126 L1058,126 L1058,96 L1076,96 L1076,44 L1082,44 L1082,36 L1100,36 L1100,44 L1106,44 L1106,96 L1122,96 L1122,126 L1176,126 L1176,66 L1236,50 L1236,126 L1288,126 L1288,66 L1330,66 L1336,72 L1336,126 L1372,126 L1372,116 L1380,112 L1388,116 L1388,126 L1440,126 L1440,160 Z';
-const MOBILE_SKYLINE_BACK = 'M0,160V112H38V94H82V112H118V78H154V112H196V88H246V112H282V68H326V112H390V160Z';
-const MOBILE_SKYLINE_FRONT = 'M0,160V130H28V106L54,88L80,106V130H106V76H116V62H146V76H156V130H184V98H224V130H244V64H252V45H286V64H294V130H320V92H366V130H390V160Z';
-const MOBILE_LIGHTS: Light[] = [[121,82,.65],[137,82,.35],[121,98,.3],[137,98,.8],[258,66,.75],[274,66,.35],[258,84,.4],[274,84,.7],[258,102,.6],[274,102,.3],[332,105,.65],[348,105,.35]];
-
-function CitySkyline() {
-  const lights = (items: Light[]) => items.map(([x, y, o], i) => (
-    <rect key={i} x={x} y={y} width="4" height="5" opacity={o} style={{ animation: `pn-cityTwinkle ${4.2 + (i % 7) * .55}s ease-in-out ${-((i * 1.37) % 8)}s infinite` }} />
-  ));
-  return (
-    <>
-      <div className="pn-city-desktop">
-        <svg viewBox="0 0 1440 160" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '17vh' }}><path d={SKYLINE_BACK} fill="#251a4e" opacity="0.75" /></svg>
-        <svg viewBox="0 0 1440 160" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '15vh' }}>
-          <path d={SKYLINE_FRONT} fill="#140d2e" />
-          <polygon points="1082,36 1091,16 1100,36" fill="#140d2e" /><rect x="1089" y="6" width="4" height="12" fill="#140d2e" /><rect x="546" y="4" width="4" height="24" fill="#140d2e" /><rect x="436" y="36" width="3" height="18" fill="#140d2e" /><rect x="964" y="0" width="3" height="16" fill="#140d2e" />
-          <g fill="#ffd166" style={{ filter: 'drop-shadow(0 0 2.5px rgba(255,200,110,.85))' }}>{lights(LIGHTS)}</g>
-        </svg>
-      </div>
-      <div className="pn-city-mobile">
-        <svg viewBox="0 0 390 160" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '18vh' }}><path d={MOBILE_SKYLINE_BACK} fill="#251a4e" opacity="0.72" /></svg>
-        <svg viewBox="0 0 390 160" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '16vh' }}>
-          <path d={MOBILE_SKYLINE_FRONT} fill="#140d2e" />
-          <rect x="267" y="27" width="3" height="20" fill="#140d2e" />
-          <g fill="#ffd166" style={{ filter: 'drop-shadow(0 0 2.5px rgba(255,200,110,.8))' }}>{lights(MOBILE_LIGHTS)}</g>
-        </svg>
-      </div>
-    </>
-  );
+function CitySkyline({ scenes, mode }: { scenes?: SkylineScenes; mode: Mode }) {
+  const scene = scenes?.[mode] ?? scenes?.sunset ?? scenes?.sunrise;
+  return scene ? <Skyline scene={scene} /> : null;
 }
 
 const DATA: Record<Mode, ModeData> = {
@@ -171,7 +128,7 @@ function RingBadge({ val, label, ringColor, id, grad }: RingBadgeProps) {
   );
 }
 
-export function PennumbraSky({ mode = 'sunset' }: { mode?: Mode }) {
+export function PennumbraSky({ mode = 'sunset', skylines }: { mode?: Mode; skylines?: SkylineScenes }) {
   return (
     <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#140d2e', pointerEvents: 'none' }}>
       <style>{KEYFRAMES}</style>
@@ -191,12 +148,12 @@ export function PennumbraSky({ mode = 'sunset' }: { mode?: Mode }) {
           {ellipses.map(([cx, cy, rx, ry, fill, f], j) => <ellipse key={j} cx={cx} cy={cy} rx={rx} ry={ry} fill={fill} filter={`url(#vp-wisp${f})`} />)}
         </svg>
       ))}
-      <CitySkyline />
+      <CitySkyline scenes={skylines} mode={mode} />
     </div>
   );
 }
 
-export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, timeZone = 'America/New_York', noEvent = false, failed = false, placePicker, spotsLabel, onBehindRating, onFindSpot }: LandingPageProps) {
+export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', mode: controlledMode, onModeChange, sunriseAt, sunsetAt, timeZone = 'America/New_York', noEvent = false, failed = false, placePicker, skylines, spotsLabel, onBehindRating, onFindSpot }: LandingPageProps) {
   const [localMode, setLocalMode] = useState<Mode>(defaultMode);
   const mode = controlledMode ?? localMode;
   const setMode = (nextMode: Mode) => {
@@ -285,7 +242,7 @@ export default function LandingPage({ score: scoreProp, defaultMode = 'sunset', 
       {/* overcast gloom (tier-driven) */}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #1c1830 0%, #2c2740 45%, #4c4456 75%, #6f6168 100%)', opacity: sky.g, transition: 'opacity 1.6s ease' }} />
       {/* responsive skyline */}
-      <CitySkyline />
+      <CitySkyline scenes={skylines} mode={mode} />
 
       {/* nav */}
       <div className="pn-hero-nav" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '26px 40px', gap: 16, flexWrap: 'wrap' }}>
